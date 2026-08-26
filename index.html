@@ -490,8 +490,11 @@ function viewTime(){
       <div class="legend"><span style="color:var(--ok)">○ 空きあり</span><span style="color:#b07d18">△ 残りわずか</span><span style="color:var(--busy)">× 満席</span><span style="color:var(--gray)">— 営業時間外/受付外</span></div>
       <div class="note">※ 当日のご予約は承っておりません（前日まで）。日曜・祝日は<b style="color:#c0392b">赤</b>、土曜は<b style="color:#2f6fb0">青</b>で表示。</div>
     </div>
-    <button class="btn" ${cust.start&&cust.date?'':'disabled'} onclick="cust.step='course';render()">
-      ${cust.date?`${labelDate(cust.date)} ${cust.start}〜 で進む →`:'時間を選んでください'}</button>`;
+    <div class="row">
+      <button class="btn ghost" onclick="cust.step='party';render()">‹ 戻る</button>
+      <button class="btn" ${cust.start&&cust.date?'':'disabled'} onclick="cust.step='course';render()">
+        ${cust.date?`${labelDate(cust.date)} ${cust.start}〜 で進む →`:'時間を選んでください'}</button>
+    </div>`;
 }
 function nowMin(){const d=new Date();return d.getHours()*60+d.getMinutes();}
 function shiftWeek(n){cust.weekStart=addDays(cust.weekStart,n);render();}
@@ -611,7 +614,10 @@ function viewMy(){
      ${canCancel?`<button class="btn ghost sm" onclick="askCancelConsult('${c.id}')">キャンセル</button>`:`<div class="note">当日のキャンセルはできません。お店の公式LINEへご連絡ください。</div>`}</div>`;});
   return `<h2 class="step">あなたのご予約</h2>
     ${list||`<div class="gray-panel">まだご予約はありません</div>`}
-    <button class="btn ghost" style="margin-top:8px" onclick="cust.step='party';render()">‹ 新しく予約する</button>`;
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost" onclick="cust.step='home';render()">‹ トップに戻る</button>
+      <button class="btn ghost" onclick="startBooking()">新しく予約する</button>
+    </div>`;
 }
 function askCancelMine(id){
   const b=STATE.bookings.find(x=>x.id===id);if(!b)return;
@@ -990,8 +996,11 @@ function viewDayTimeline(date,opts){
     </div>`;
   }
   const startMin=toMin(h.open);
-  // 片付けを含めた終端を「次の正時」に切り上げ → 列数を必ず偶数にして colspan=2 のヘッダと一致させる（セルずれ防止）
-  const endMin=Math.ceil((toMin(h.close)+cfg.cleanupBufferMinutes)/60)*60;
+  // 終端＝営業終了と「その日の最も遅い予約の片付け終わり」の遅い方を、次の正時に切り上げ
+  // （正時に揃える＝列数を偶数化＝ヘッダのcolspan=2と一致してセルずれを防ぐ／余分な空列も詰める）
+  let lastOcc=toMin(h.close);
+  bks.forEach(b=>{const e=b.absOccEnd-dayNumber(date)*1440;if(e>lastOcc)lastOcc=e;});
+  const endMin=Math.ceil(lastOcc/60)*60;
   const cols=[];for(let m=Math.floor(startMin/60)*60;m<endMin;m+=30)cols.push(m);
   const bhOpen=startMin,bhClose=toMin(h.close);
   let head=`<th class="rowh">卓</th>`+cols.map(m=>m%60===0?`<th colspan="2">${hhmm(m)}</th>`:``).join("");
@@ -1023,7 +1032,7 @@ function viewDayTimeline(date,opts){
         cls="freec";
         if(mode==='view'){
           if(canStart(date,t.id,m)){cls="freec addok";label='<span class="ok">○</span>';click=`onclick="openAddSlot('${t.id}','${tm}','${date}')"`;}
-          else cls="offc";
+          // 営業時間内で「120分が入らないだけ」のマスは普通の空白のまま（グレーにしない＝グレーは営業時間外だけ）
         }else if(mode==='approve'){
           if(apFree&&overlaps(cellStart,cellEnd,ap.absStart,ap.absOccEnd)){cls="apick";click=`onclick="confirmApprove('${ap.id}','${t.id}')"`;}
         }else if(mode==='combine'&&co){
